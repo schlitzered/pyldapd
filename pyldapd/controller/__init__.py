@@ -12,7 +12,6 @@ from pyldapd.config import Config
 from pyldapd.crud.credentials import CrudCredentials
 from pyldapd.crud.teams import CrudTeams
 from pyldapd.crud.users import CrudUsers
-from pyldapd.crud.ldap_generic import CrudLdapGeneric
 from pyldapd.ldap.schema_service import LdapSchemaService
 
 from pyldapd.controller.api.v1.authenticate import ControllerApiV1Authenticate
@@ -32,7 +31,6 @@ class Controller:
         crud_teams: CrudTeams,
         crud_users: CrudUsers,
         crud_users_credentials: CrudCredentials,
-        crud_ldap_generic: CrudLdapGeneric,
         ldap_schema_service: LdapSchemaService,
         ldap_schemas: Dict[str, Type[BaseModel]],
         http: httpx.AsyncClient,

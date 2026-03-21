@@ -8,15 +8,8 @@ from fastapi import Request
 from pydantic import BaseModel
 
 from pyldapd.authorize import AuthorizePyldapd
-
-
-class LdapSchemaList(BaseModel):
-    schemas: List[str]
-
-
-class LdapSchemaDetail(BaseModel):
-    name: str
-    json_schema: dict
+from pyldapd.model.ldap import LdapSchemaList
+from pyldapd.model.ldap import LdapSchemaDetail
 
 
 class ControllerApiV1LdapSchemas:

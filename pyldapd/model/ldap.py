@@ -93,5 +93,12 @@ class LdapEntryStorage(BaseModel):
         populate_by_name=True,
     )
 
+class LdapSchemaList(BaseModel):
+    schemas: List[str]
+
+class LdapSchemaDetail(BaseModel):
+    name: str
+    json_schema: dict
+
 sort_order_literal = Literal["ascending", "descending"]
 ldap_sort_literal = Literal["dn", "structuralObjectClass"]

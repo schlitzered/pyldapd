@@ -137,7 +137,6 @@ async def lifespan(app: FastAPI):
         crud_teams=env["crud_teams"],
         crud_users=env["crud_users"],
         crud_users_credentials=env["crud_users_credentials"],
-        crud_ldap_generic=env["crud_ldap_generic"],
         ldap_schema_service=env["ldap_schema_service"],
         ldap_schemas=env["ldap_schemas"],
         http=env["http"],

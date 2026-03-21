@@ -8,8 +8,6 @@ import httpx
 from pyldapd.authorize import AuthorizePyldapd
 from pyldapd.crud.users import CrudUsers
 
-from pyldapd.errors import AuthenticationError
-
 from pyldapd.model.common import DataDelete
 from pyldapd.model.authenticate import AuthenticateGetUser
 from pyldapd.model.authenticate import AuthenticatePost

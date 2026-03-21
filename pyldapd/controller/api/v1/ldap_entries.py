@@ -1,7 +1,5 @@
 import logging
 from typing import Optional
-from typing import Dict
-from typing import Any
 
 from fastapi import APIRouter
 from fastapi import Query
@@ -14,6 +12,7 @@ from pyldapd.model.common import sort_order_literal
 from pyldapd.model.common import filter_complex_search
 from pyldapd.model.ldap import LdapEntry
 from pyldapd.model.ldap import LdapEntryMulti
+
 
 class ControllerApiV1LdapEntries:
     def __init__(
@@ -167,7 +166,7 @@ class ControllerApiV1LdapEntries:
             sort=sort,
             sort_order=sort_order,
             page=page,
-            limit=limit
+            limit=limit,
         )
 
     async def update(
