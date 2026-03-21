@@ -25,6 +25,7 @@ from pyldapd.model.credentials import CredentialPut
 class ControllerApiV1UsersCredentials:
     def __init__(
         self,
+        *,
         log: logging.Logger,
         authorize: AuthorizePyldapd,
         crud_users: CrudUsers,
@@ -40,37 +41,37 @@ class ControllerApiV1UsersCredentials:
         )
 
         self.router.add_api_route(
-            "",
-            self.create,
+            path="",
+            endpoint=self.create,
             response_model=CredentialPostResult,
             response_model_exclude_unset=True,
             methods=["POST"],
             status_code=201,
         )
         self.router.add_api_route(
-            "",
-            self.search,
+            path="",
+            endpoint=self.search,
             response_model=CredentialGetMulti,
             response_model_exclude_unset=True,
             methods=["GET"],
         )
         self.router.add_api_route(
-            "/{credential_id}",
-            self.delete,
+            path="/{credential_id}",
+            endpoint=self.delete,
             response_model=DataDelete,
             response_model_exclude_unset=True,
             methods=["DELETE"],
         )
         self.router.add_api_route(
-            "/{credential_id}",
-            self.get,
+            path="/{credential_id}",
+            endpoint=self.get,
             response_model=CredentialGet,
             response_model_exclude_unset=True,
             methods=["GET"],
         )
         self.router.add_api_route(
-            "/{credential_id}",
-            self.update,
+            path="/{credential_id}",
+            endpoint=self.update,
             response_model=CredentialGet,
             response_model_exclude_unset=True,
             methods=["PUT"],
@@ -98,16 +99,23 @@ class ControllerApiV1UsersCredentials:
 
     async def create(
         self,
+        *,
         data: CredentialPost,
         user_id: str,
         request: Request,
     ):
         if user_id == "_self":
-            user = await self.authorize.get_user(request=request)
+            user = await self.authorize.get_user(
+                request=request,
+            )
             user_id = user.id
         else:
-            await self.authorize.require_admin(request=request)
-        await self.crud_users.resource_exists(_id=user_id)
+            await self.authorize.require_admin(
+                request=request,
+            )
+        await self.crud_users.resource_exists(
+            _id=user_id,
+        )
         return await self.crud_users_credentials.create(
             owner=user_id,
             payload=data,
@@ -115,43 +123,69 @@ class ControllerApiV1UsersCredentials:
 
     async def delete(
         self,
+        *,
         user_id: str,
         credential_id: str,
         request: Request,
     ):
         if user_id == "_self":
-            user = await self.authorize.get_user(request=request)
+            user = await self.authorize.get_user(
+                request=request,
+            )
             user_id = user.id
         else:
-            await self.authorize.require_admin(request=request)
+            await self.authorize.require_admin(
+                request=request,
+            )
         return await self.crud_users_credentials.delete(
-            _id=credential_id, owner=user_id
+            _id=credential_id,
+            owner=user_id,
         )
 
     async def get(
         self,
+        *,
         request: Request,
         user_id: str,
         credential_id: str,
-        fields: Set[filter_literal] = Query(default=filter_list),
+        fields: Set[filter_literal] = Query(
+            default=filter_list,
+        ),
     ):
         if user_id == "_self":
-            user = await self.authorize.get_user(request=request)
+            user = await self.authorize.get_user(
+                request=request,
+            )
             user_id = user.id
         else:
-            await self.authorize.require_admin(request=request)
+            await self.authorize.require_admin(
+                request=request,
+            )
         return await self.crud_users_credentials.get(
-            owner=user_id, _id=credential_id, fields=list(fields)
+            owner=user_id,
+            _id=credential_id,
+            fields=list(fields),
         )
 
     async def search(
         self,
+        *,
         request: Request,
         user_id: str,
-        fields: Set[filter_literal] = Query(default=filter_list),
-        sort: sort_literal = Query(default="id"),
-        sort_order: sort_order_literal = Query(default="ascending"),
-        page: int = Query(default=0, ge=0, description="pagination index"),
+        fields: Set[filter_literal] = Query(
+            default=filter_list,
+        ),
+        sort: sort_literal = Query(
+            default="id",
+        ),
+        sort_order: sort_order_literal = Query(
+            default="ascending",
+        ),
+        page: int = Query(
+            default=0,
+            ge=0,
+            description="pagination index",
+        ),
         limit: int = Query(
             default=10,
             ge=10,
@@ -160,11 +194,15 @@ class ControllerApiV1UsersCredentials:
         ),
     ):
         if user_id == "_self":
-            user = await self.authorize.get_user(request=request)
+            user = await self.authorize.get_user(
+                request=request,
+            )
             user_id = user.id
         else:
-            await self.authorize.require_admin(request=request)
-        result = await self._crud_users_credentials.search(
+            await self.authorize.require_admin(
+                request=request,
+            )
+        result = await self.crud_users_credentials.search(
             owner=user_id,
             fields=list(fields),
             sort=sort,
@@ -176,17 +214,27 @@ class ControllerApiV1UsersCredentials:
 
     async def update(
         self,
+        *,
         request: Request,
         user_id: str,
         credential_id: str,
         data: CredentialPut,
-        fields: Set[filter_literal] = Query(default=filter_list),
+        fields: Set[filter_literal] = Query(
+            default=filter_list,
+        ),
     ):
         if user_id == "_self":
-            user = await self.authorize.get_user(request=request)
+            user = await self.authorize.get_user(
+                request=request,
+            )
             user_id = user.id
         else:
-            await self.authorize.require_admin(request=request)
+            await self.authorize.require_admin(
+                request=request,
+            )
         return await self.crud_users_credentials.update(
-            _id=credential_id, owner=user_id, payload=data, fields=list(fields)
+            _id=credential_id,
+            owner=user_id,
+            payload=data,
+            fields=list(fields),
         )

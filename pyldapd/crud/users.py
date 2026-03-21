@@ -29,6 +29,7 @@ class CrudUsers(CrudMongo):
 
     def __init__(
         self,
+        *,
         config: Config,
         log: logging.Logger,
         coll: AsyncIOMotorCollection,
@@ -41,14 +42,27 @@ class CrudUsers(CrudMongo):
 
     async def index_create(self) -> None:
         self.log.info(f"creating {self.resource_type} indices")
-        await self.coll.create_index([("id", pymongo.ASCENDING)], unique=True)
+        await self.coll.create_index(
+            [
+                ("id", pymongo.ASCENDING),
+            ],
+            unique=True,
+        )
         self.log.info(f"creating {self.resource_type} indices, done")
 
     @classmethod
-    def _password(cls, password) -> str:
+    def _password(
+        cls,
+        *,
+        password,
+    ) -> str:
         return cls._ph.hash(password)
 
-    async def check_credentials(self, credentials: AuthenticatePost) -> str:
+    async def check_credentials(
+        self,
+        *,
+        credentials: AuthenticatePost,
+    ) -> str:
         user = credentials.user
         password = credentials.password
         try:
@@ -80,43 +94,60 @@ class CrudUsers(CrudMongo):
 
     async def create(
         self,
+        *,
         _id: str,
         payload: UserPost,
         fields: list,
     ) -> UserGet:
         data = payload.model_dump()
         data["id"] = _id
-        data["password"] = self._password(payload.password)
+        data["password"] = self._password(
+            password=payload.password,
+        )
         data["backend"] = "internal"
-        result = await self._create(payload=data, fields=fields)
+        result = await self._create(
+            payload=data,
+            fields=fields,
+        )
         return UserGet(**result)
 
     async def delete(
         self,
+        *,
         _id: str,
     ) -> DataDelete:
         query = {"id": _id}
-        await self._delete(query=query)
+        await self._delete(
+            query=query,
+        )
         return DataDelete()
 
     async def get(
         self,
+        *,
         _id: str,
         fields: list,
     ) -> UserGet:
         query = {"id": _id}
-        result = await self._get(query=query, fields=fields)
+        result = await self._get(
+            query=query,
+            fields=fields,
+        )
         return UserGet(**result)
 
     async def resource_exists(
         self,
+        *,
         _id: str,
     ) -> ObjectId:
         query = {"id": _id}
-        return await self._resource_exists(query=query)
+        return await self._resource_exists(
+            query=query,
+        )
 
     async def search(
         self,
+        *,
         _id: typing.Optional[str] = None,
         fields: typing.Optional[list] = None,
         sort: typing.Optional[str] = None,
@@ -125,7 +156,11 @@ class CrudUsers(CrudMongo):
         limit: typing.Optional[int] = None,
     ) -> UserGetMulti:
         query = {}
-        self._filter_re(query, "id", _id)
+        self._filter_re(
+            query=query,
+            field="id",
+            selector=_id,
+        )
 
         result = await self._search(
             query=query,
@@ -139,6 +174,7 @@ class CrudUsers(CrudMongo):
 
     async def update(
         self,
+        *,
         _id: str,
         payload: UserPut,
         fields: list,
@@ -146,11 +182,20 @@ class CrudUsers(CrudMongo):
         query = {"id": _id}
         data = payload.model_dump()
         if data["password"] is not None:
-            user_orig = await self.get(_id=_id, fields=["backend"])
+            user_orig = await self.get(
+                _id=_id,
+                fields=["backend"],
+            )
             if user_orig.backend == "internal":
-                data["password"] = self._password(data["password"])
+                data["password"] = self._password(
+                    password=data["password"],
+                )
             else:
                 data["password"] = None
 
-        result = await self._update(query=query, fields=fields, payload=data)
+        result = await self._update(
+            query=query,
+            fields=fields,
+            payload=data,
+        )
         return UserGet(**result)

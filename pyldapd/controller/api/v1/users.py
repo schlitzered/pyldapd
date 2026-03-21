@@ -24,6 +24,7 @@ from pyldapd.model.users import UserPut
 class ControllerApiV1Users:
     def __init__(
         self,
+        *,
         log: logging.Logger,
         authorize: AuthorizePyldapd,
         crud_teams: CrudTeams,
@@ -41,37 +42,37 @@ class ControllerApiV1Users:
         )
 
         self.router.add_api_route(
-            "",
-            self.search,
+            path="",
+            endpoint=self.search,
             response_model=UserGetMulti,
             response_model_exclude_unset=True,
             methods=["GET"],
         )
         self.router.add_api_route(
-            "/{user_id}",
-            self.create,
+            path="/{user_id}",
+            endpoint=self.create,
             response_model=UserGet,
             response_model_exclude_unset=True,
             methods=["POST"],
             status_code=201,
         )
         self.router.add_api_route(
-            "/{user_id}",
-            self.delete,
+            path="/{user_id}",
+            endpoint=self.delete,
             response_model=DataDelete,
             response_model_exclude_unset=True,
             methods=["DELETE"],
         )
         self.router.add_api_route(
-            "/{user_id}",
-            self.get,
+            path="/{user_id}",
+            endpoint=self.get,
             response_model=UserGet,
             response_model_exclude_unset=True,
             methods=["GET"],
         )
         self.router.add_api_route(
-            "/{user_id}",
-            self.update,
+            path="/{user_id}",
+            endpoint=self.update,
             response_model=UserGet,
             response_model_exclude_unset=True,
             methods=["PUT"],
@@ -103,43 +104,87 @@ class ControllerApiV1Users:
 
     async def create(
         self,
+        *,
         request: Request,
         data: UserPost,
         user_id: str,
-        fields: Set[filter_literal] = Query(default=filter_list),
+        fields: Set[filter_literal] = Query(
+            default=filter_list,
+        ),
     ):
-        await self.authorize.require_admin(request=request)
+        await self.authorize.require_admin(
+            request=request,
+        )
         return await self.crud_users.create(
-            _id=user_id, payload=data, fields=list(fields)
+            _id=user_id,
+            payload=data,
+            fields=list(fields),
         )
 
-    async def delete(self, request: Request, user_id: str):
-        await self.authorize.require_admin(request=request)
-        await self.crud_users_credentials.delete_all_from_owner(owner=user_id)
-        await self.crud_teams.delete_user_from_teams(user_id=user_id)
-        return await self.crud_users.delete(_id=user_id)
+    async def delete(
+        self,
+        *,
+        request: Request,
+        user_id: str,
+    ):
+        await self.authorize.require_admin(
+            request=request,
+        )
+        await self.crud_users_credentials.delete_all_from_owner(
+            owner=user_id,
+        )
+        await self.crud_teams.delete_user_from_teams(
+            user_id=user_id,
+        )
+        return await self.crud_users.delete(
+            _id=user_id,
+        )
 
     async def get(
         self,
+        *,
         user_id: str,
         request: Request,
-        fields: Set[filter_literal] = Query(default=filter_list),
+        fields: Set[filter_literal] = Query(
+            default=filter_list,
+        ),
     ):
         if user_id == "_self":
-            user_id = await self.authorize.get_user(request=request)
-            user_id = user_id.id
+            user = await self.authorize.get_user(
+                request=request,
+            )
+            user_id = user.id
         else:
-            await self.authorize.require_admin(request=request)
-        return await self.crud_users.get(_id=user_id, fields=list(fields))
+            await self.authorize.require_admin(
+                request=request,
+            )
+        return await self.crud_users.get(
+            _id=user_id,
+            fields=list(fields),
+        )
 
     async def search(
         self,
+        *,
         request: Request,
-        user_id: str = Query(description="filter: regular_expressions", default=None),
-        fields: Set[filter_literal] = Query(default=filter_list),
-        sort: sort_literal = Query(default="id"),
-        sort_order: sort_order_literal = Query(default="ascending"),
-        page: int = Query(default=0, ge=0, description="pagination index"),
+        user_id: str = Query(
+            description="filter: regular_expressions",
+            default=None,
+        ),
+        fields: Set[filter_literal] = Query(
+            default=filter_list,
+        ),
+        sort: sort_literal = Query(
+            default="id",
+        ),
+        sort_order: sort_order_literal = Query(
+            default="ascending",
+        ),
+        page: int = Query(
+            default=0,
+            ge=0,
+            description="pagination index",
+        ),
         limit: int = Query(
             default=10,
             ge=10,
@@ -147,7 +192,9 @@ class ControllerApiV1Users:
             description="pagination limit, min value 10, max value 1000",
         ),
     ):
-        await self.authorize.require_admin(request=request)
+        await self.authorize.require_admin(
+            request=request,
+        )
         return await self.crud_users.search(
             _id=user_id,
             fields=list(fields),
@@ -159,17 +206,26 @@ class ControllerApiV1Users:
 
     async def update(
         self,
+        *,
         data: UserPut,
         user_id: str,
         request: Request,
-        fields: Set[filter_literal] = Query(default=filter_list),
+        fields: Set[filter_literal] = Query(
+            default=filter_list,
+        ),
     ):
         if user_id == "_self":
-            user_id = await self.authorize.get_user(request=request)
-            user_id = user_id.id
+            user = await self.authorize.get_user(
+                request=request,
+            )
+            user_id = user.id
             data.admin = None
         else:
-            await self.authorize.require_admin(request=request)
+            await self.authorize.require_admin(
+                request=request,
+            )
         return await self.crud_users.update(
-            _id=user_id, payload=data, fields=list(fields)
+            _id=user_id,
+            payload=data,
+            fields=list(fields),
         )

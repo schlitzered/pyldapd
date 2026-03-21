@@ -1,6 +1,5 @@
 import logging
 
-
 from fastapi import APIRouter
 from fastapi import Request
 
@@ -19,6 +18,7 @@ from pyldapd.model.authenticate import AuthenticatePost
 class ControllerApiV1Authenticate:
     def __init__(
         self,
+        *,
         log: logging.Logger,
         authorize: AuthorizePyldapd,
         crud_users: CrudUsers,
@@ -34,17 +34,23 @@ class ControllerApiV1Authenticate:
         )
 
         self.router.add_api_route(
-            "", self.get, response_model=AuthenticateGetUser, methods=["GET"]
+            path="",
+            endpoint=self.get,
+            response_model=AuthenticateGetUser,
+            methods=["GET"],
         )
         self.router.add_api_route(
-            "",
-            self.create,
+            path="",
+            endpoint=self.create,
             response_model=AuthenticateGetUser,
             methods=["POST"],
             status_code=201,
         )
         self.router.add_api_route(
-            "", self.delete, response_model=DataDelete, methods=["DELETE"]
+            path="",
+            endpoint=self.delete,
+            response_model=DataDelete,
+            methods=["DELETE"],
         )
 
     @property
@@ -67,20 +73,32 @@ class ControllerApiV1Authenticate:
     def router(self):
         return self._router
 
-    async def get(self, request: Request):
-        user = await self.authorize.get_user(request=request)
+    async def get(
+        self,
+        *,
+        request: Request,
+    ):
+        user = await self.authorize.get_user(
+            request=request,
+        )
         return {"user": user.id}
 
     async def create(
         self,
+        *,
         data: AuthenticatePost,
         request: Request,
     ):
-        user = await self.crud_users.check_credentials(credentials=data)
+        user = await self.crud_users.check_credentials(
+            credentials=data,
+        )
         request.session["username"] = user
         return {"user": user}
 
     @staticmethod
-    async def delete(request: Request):
+    async def delete(
+        *,
+        request: Request,
+    ):
         request.session.clear()
         return {}

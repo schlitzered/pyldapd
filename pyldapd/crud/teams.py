@@ -20,6 +20,7 @@ from pyldapd.model.teams import TeamPut
 class CrudTeams(CrudMongo):
     def __init__(
         self,
+        *,
         config: Config,
         log: logging.Logger,
         coll: AsyncIOMotorCollection,
@@ -52,24 +53,35 @@ class CrudTeams(CrudMongo):
 
     async def create(
         self,
+        *,
         _id: str,
         payload: TeamPost,
         fields: list,
     ) -> TeamGet:
         data = payload.model_dump()
         data["id"] = _id
-        result = await self._create(payload=data, fields=fields)
+        result = await self._create(
+            payload=data,
+            fields=fields,
+        )
         return TeamGet(**result)
 
     async def delete(
         self,
+        *,
         _id: str,
     ) -> DataDelete:
         query = {"id": _id}
-        await self._delete(query=query)
+        await self._delete(
+            query=query,
+        )
         return DataDelete()
 
-    async def delete_user_from_teams(self, user_id):
+    async def delete_user_from_teams(
+        self,
+        *,
+        user_id,
+    ):
         query = {}
         update = {"$pull": {"users": user_id}}
         await self._coll.update_many(
@@ -79,22 +91,30 @@ class CrudTeams(CrudMongo):
 
     async def get(
         self,
+        *,
         _id: str,
         fields: list,
     ) -> TeamGet:
         query = {"id": _id}
-        result = await self._get(query=query, fields=fields)
+        result = await self._get(
+            query=query,
+            fields=fields,
+        )
         return TeamGet(**result)
 
     async def resource_exists(
         self,
+        *,
         _id: str,
     ) -> ObjectId:
         query = {"id": _id}
-        return await self._resource_exists(query=query)
+        return await self._resource_exists(
+            query=query,
+        )
 
     async def search(
         self,
+        *,
         _id: typing.Optional[str] = None,
         ldap_group: typing.Optional[str] = None,
         permissions: typing.Optional[str] = None,
@@ -106,10 +126,26 @@ class CrudTeams(CrudMongo):
         limit: typing.Optional[int] = None,
     ) -> TeamGetMulti:
         query = {}
-        self._filter_re(query, "id", _id)
-        self._filter_re(query, "ldap_group", ldap_group)
-        self._filter_re(query, "permissions", permissions)
-        self._filter_re(query, "users", users)
+        self._filter_re(
+            query=query,
+            field="id",
+            selector=_id,
+        )
+        self._filter_re(
+            query=query,
+            field="ldap_group",
+            selector=ldap_group,
+        )
+        self._filter_re(
+            query=query,
+            field="permissions",
+            selector=permissions,
+        )
+        self._filter_re(
+            query=query,
+            field="users",
+            selector=users,
+        )
 
         result = await self._search(
             query=query,
@@ -123,6 +159,7 @@ class CrudTeams(CrudMongo):
 
     async def update(
         self,
+        *,
         _id: str,
         payload: TeamPut,
         fields: list,
@@ -130,5 +167,9 @@ class CrudTeams(CrudMongo):
         query = {"id": _id}
         data = payload.model_dump()
 
-        result = await self._update(query=query, fields=fields, payload=data)
+        result = await self._update(
+            query=query,
+            fields=fields,
+            payload=data,
+        )
         return TeamGet(**result)

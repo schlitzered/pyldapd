@@ -22,6 +22,7 @@ from pyldapd.errors import BackendError
 class Crud:
     def __init__(
         self,
+        *,
         config: Config,
         log: logging.Logger,
     ):
@@ -42,11 +43,15 @@ class CrudMongo(
 ):
     def __init__(
         self,
+        *,
         config: Config,
         log: logging.Logger,
         coll: AsyncIOMotorCollection,
     ):
-        super().__init__(config=config, log=log)
+        super().__init__(
+            config=config,
+            log=log,
+        )
         self._resource_type = coll.name
         self._coll = coll
 
@@ -63,6 +68,7 @@ class CrudMongo(
 
     async def _create(
         self,
+        *,
         payload: dict,
         fields: list = None,
         return_none: bool = False,
@@ -71,14 +77,21 @@ class CrudMongo(
             _id = await self._coll.insert_one(payload)
             if return_none:
                 return None
-            return await self._get_by_obj_id(_id=_id.inserted_id, fields=fields)
+            return await self._get_by_obj_id(
+                _id=_id.inserted_id,
+                fields=fields,
+            )
         except pymongo.errors.DuplicateKeyError:
             raise DuplicateResource
         except pymongo.errors.ConnectionFailure as err:
             self.log.error(f"backend error: {err}")
             raise BackendError()
 
-    async def _delete(self, query: dict) -> dict:
+    async def _delete(
+        self,
+        *,
+        query: dict,
+    ) -> dict:
         try:
             result = await self._coll.delete_one(filter=query)
         except pymongo.errors.ConnectionFailure as err:
@@ -88,10 +101,18 @@ class CrudMongo(
             raise ResourceNotFound
         return {}
 
-    async def _get(self, query: dict, fields: list) -> dict:
+    async def _get(
+        self,
+        *,
+        query: dict,
+        fields: list,
+    ) -> dict:
         try:
             result = await self._coll.find_one(
-                filter=query, projection=self._projection(fields)
+                filter=query,
+                projection=self._projection(
+                    fields=fields,
+                ),
             )
         except pymongo.errors.ConnectionFailure as err:
             self.log.error(f"backend error: {err}")
@@ -100,18 +121,36 @@ class CrudMongo(
             raise ResourceNotFound(
                 details=f"Resource {self.resource_type} {query} not found"
             )
-        return self._format(result)
+        return self._format(
+            doc=result,
+        )
 
-    async def _get_by_obj_id(self, _id, fields: list) -> dict:
+    async def _get_by_obj_id(
+        self,
+        *,
+        _id,
+        fields: list,
+    ) -> dict:
         query = {"_id": _id}
-        return await self._get(query=query, fields=fields)
+        return await self._get(
+            query=query,
+            fields=fields,
+        )
 
-    async def _resource_exists(self, query: dict) -> ObjectId:
-        result = await self._get(query=query, fields=["id"])
+    async def _resource_exists(
+        self,
+        *,
+        query: dict,
+    ) -> ObjectId:
+        result = await self._get(
+            query=query,
+            fields=["id"],
+        )
         return result["id"]
 
     async def _search(
         self,
+        *,
         query: dict,
         fields: typing.Optional[list] = None,
         sort: typing.Optional[str] = None,
@@ -123,13 +162,28 @@ class CrudMongo(
             count = await self._coll.count_documents(
                 filter=query,
             )
-            cursor = self._coll.find(filter=query, projection=self._projection(fields))
+            cursor = self._coll.find(
+                filter=query,
+                projection=self._projection(
+                    fields=fields,
+                ),
+            )
             if sort and sort_order:
-                cursor.sort(self._sort(sort=sort, sort_order=sort_order))
+                cursor.sort(
+                    self._sort(
+                        sort=sort,
+                        sort_order=sort_order,
+                    )
+                )
             if isinstance(page, int) and page is not None and limit:
-                cursor.skip(self._pagination_skip(page, limit))
+                cursor.skip(
+                    self._pagination_skip(
+                        page=page,
+                        limit=limit,
+                    )
+                )
             return self._format_multi(
-                list(await cursor.to_list(limit)),
+                docs=list(await cursor.to_list(limit)),
                 count=count,
             )
         except pymongo.errors.ConnectionFailure as err:
@@ -137,7 +191,12 @@ class CrudMongo(
             raise BackendError
 
     async def _update(
-        self, query: dict, payload: dict, fields: list, upsert=False
+        self,
+        *,
+        query: dict,
+        payload: dict,
+        fields: list,
+        upsert=False,
     ) -> dict:
         update = {"$set": {}}
         for k, v in payload.items():
@@ -148,7 +207,9 @@ class CrudMongo(
             result = await self._coll.find_one_and_update(
                 filter=query,
                 update=update,
-                projection=self._projection(fields=fields),
+                projection=self._projection(
+                    fields=fields,
+                ),
                 return_document=pymongo.ReturnDocument.AFTER,
                 upsert=upsert,
             )
@@ -157,4 +218,6 @@ class CrudMongo(
             raise BackendError
         if result is None:
             raise ResourceNotFound
-        return self._format(result)
+        return self._format(
+            doc=result,
+        )

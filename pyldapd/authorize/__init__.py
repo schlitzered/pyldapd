@@ -19,6 +19,7 @@ from pyldapd.model.users import UserGet
 class AuthorizeClientCert:
     def __init__(
         self,
+        *,
         log: logging.Logger,
         trusted_cns: list[str],
     ):
@@ -26,7 +27,10 @@ class AuthorizeClientCert:
         self._trusted_cns = trusted_cns
 
     @staticmethod
-    def get_cn_from_request(request: Request) -> str | None:
+    def get_cn_from_request(
+        *,
+        request: Request,
+    ) -> str | None:
         cert_dict = request.scope.get("client_cert_dict")
         if not cert_dict:
             return None
@@ -35,23 +39,46 @@ class AuthorizeClientCert:
         }
         cn = subject.get("commonName")
         if not cn:
-            raise ClientCertError(detail="No client certificate provided")
+            raise ClientCertError(
+                detail="No client certificate provided",
+            )
         return cn
 
-    async def require_cn(self, request: Request):
-        return self.get_cn_from_request(request)
+    async def require_cn(
+        self,
+        *,
+        request: Request,
+    ):
+        return self.get_cn_from_request(
+            request=request,
+        )
 
-    async def require_cn_match(self, request: Request, match: str):
-        cn = self.get_cn_from_request(request)
+    async def require_cn_match(
+        self,
+        *,
+        request: Request,
+        match: str,
+    ):
+        cn = self.get_cn_from_request(
+            request=request,
+        )
         if cn != match:
-            raise ClientCertError(detail=f"CN {cn} does not match {match}")
+            raise ClientCertError(
+                detail=f"CN {cn} does not match {match}",
+            )
         return cn
 
-    async def require_cn_trusted(self, request: Request) -> str:
-        cn = self.get_cn_from_request(request)
+    async def require_cn_trusted(
+        self,
+        *,
+        request: Request,
+    ) -> str:
+        cn = self.get_cn_from_request(
+            request=request,
+        )
         if cn not in self._trusted_cns:
             raise ClientCertError(
-                detail=f"CN {cn} is not in trustedCns {self._trusted_cns}"
+                detail=f"CN {cn} is not in trustedCns {self._trusted_cns}",
             )
         return cn
 
@@ -59,6 +86,7 @@ class AuthorizeClientCert:
 class AuthorizePyldapd:
     def __init__(
         self,
+        *,
         log: logging.Logger,
         crud_teams: CrudTeams,
         crud_users: CrudUsers,
@@ -85,33 +113,69 @@ class AuthorizePyldapd:
     def log(self):
         return self._log
 
-    async def get_user(self, request: Request) -> UserGet:
-        user = self.get_user_from_session(request=request)
+    async def get_user(
+        self,
+        *,
+        request: Request,
+    ) -> UserGet:
+        user = self.get_user_from_session(
+            request=request,
+        )
         if not user:
-            user = await self.get_user_from_credentials(request=request)
+            user = await self.get_user_from_credentials(
+                request=request,
+            )
         if not user:
             raise SessionCredentialError
-        user = await self.crud_users.get(_id=user, fields=["id", "admin"])
+        user = await self.crud_users.get(
+            _id=user,
+            fields=[
+                "id",
+                "admin",
+            ],
+        )
         return user
 
-    async def get_user_from_credentials(self, request: Request) -> str | None:
+    async def get_user_from_credentials(
+        self,
+        *,
+        request: Request,
+    ) -> str | None:
         try:
-            user = await self.crud_users_credentials.check_credential(request=request)
+            user = await self.crud_users_credentials.check_credential(
+                request=request,
+            )
             return user
         except (CredentialError, ResourceNotFound):
             return None
 
     @staticmethod
-    def get_user_from_session(request: Request) -> typing.Optional[str]:
+    def get_user_from_session(
+        *,
+        request: Request,
+    ) -> typing.Optional[str]:
         return request.session.get("username", None)
 
-    async def require_admin(self, request, user=None) -> UserGet:
+    async def require_admin(
+        self,
+        *,
+        request,
+        user=None,
+    ) -> UserGet:
         if not user:
-            user = await self.get_user(request=request)
+            user = await self.get_user(
+                request=request,
+            )
         if not user.admin:
             raise AdminError
         return user
 
-    async def require_user(self, request) -> UserGet:
-        user = await self.get_user(request)
+    async def require_user(
+        self,
+        *,
+        request,
+    ) -> UserGet:
+        user = await self.get_user(
+            request=request,
+        )
         return user

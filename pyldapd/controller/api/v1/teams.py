@@ -23,6 +23,7 @@ from pyldapd.model.teams import TeamPut
 class ControllerApiV1Teams:
     def __init__(
         self,
+        *,
         log: logging.Logger,
         authorize: AuthorizePyldapd,
         crud_teams: CrudTeams,
@@ -36,37 +37,37 @@ class ControllerApiV1Teams:
         )
 
         self.router.add_api_route(
-            "",
-            self.search,
+            path="",
+            endpoint=self.search,
             response_model=TeamGetMulti,
             response_model_exclude_unset=True,
             methods=["GET"],
         )
         self.router.add_api_route(
-            "/{team_id}",
-            self.create,
+            path="/{team_id}",
+            endpoint=self.create,
             response_model=TeamGet,
             response_model_exclude_unset=True,
             methods=["POST"],
             status_code=201,
         )
         self.router.add_api_route(
-            "/{team_id}",
-            self.delete,
+            path="/{team_id}",
+            endpoint=self.delete,
             response_model=DataDelete,
             response_model_exclude_unset=True,
             methods=["DELETE"],
         )
         self.router.add_api_route(
-            "/{team_id}",
-            self.get,
+            path="/{team_id}",
+            endpoint=self.get,
             response_model=TeamGet,
             response_model_exclude_unset=True,
             methods=["GET"],
         )
         self.router.add_api_route(
-            "/{team_id}",
-            self.update,
+            path="/{team_id}",
+            endpoint=self.update,
             response_model=TeamGet,
             response_model_exclude_unset=True,
             methods=["PUT"],
@@ -90,12 +91,17 @@ class ControllerApiV1Teams:
 
     async def create(
         self,
+        *,
         request: Request,
         data: TeamPost,
         team_id: str,
-        fields: Set[filter_literal] = Query(default=filter_list),
+        fields: Set[filter_literal] = Query(
+            default=filter_list,
+        ),
     ):
-        await self.authorize.require_admin(request=request)
+        await self.authorize.require_admin(
+            request=request,
+        )
         return await self.crud_teams.create(
             _id=team_id,
             payload=data,
@@ -104,35 +110,64 @@ class ControllerApiV1Teams:
 
     async def delete(
         self,
+        *,
         request: Request,
         team_id: str,
     ):
-        await self.authorize.require_admin(request=request)
+        await self.authorize.require_admin(
+            request=request,
+        )
         return await self.crud_teams.delete(
             _id=team_id,
         )
 
     async def get(
         self,
+        *,
         team_id: str,
         request: Request,
-        fields: Set[filter_literal] = Query(default=filter_list),
+        fields: Set[filter_literal] = Query(
+            default=filter_list,
+        ),
     ):
-        await self.authorize.require_admin(request=request)
-        return await self.crud_teams.get(_id=team_id, fields=list(fields))
+        await self.authorize.require_admin(
+            request=request,
+        )
+        return await self.crud_teams.get(
+            _id=team_id,
+            fields=list(fields),
+        )
 
     async def search(
         self,
+        *,
         request: Request,
-        team_id: str = Query(description="filter: regular_expressions", default=None),
-        ldap_group: str = Query(
-            description="filter: regular_expressions", default=None
+        team_id: str = Query(
+            description="filter: regular_expressions",
+            default=None,
         ),
-        users: str = Query(description="filter: regular_expressions", default=None),
-        fields: Set[filter_literal] = Query(default=filter_list),
-        sort: sort_literal = Query(default="id"),
-        sort_order: sort_order_literal = Query(default="ascending"),
-        page: int = Query(default=0, ge=0, description="pagination index"),
+        ldap_group: str = Query(
+            description="filter: regular_expressions",
+            default=None,
+        ),
+        users: str = Query(
+            description="filter: regular_expressions",
+            default=None,
+        ),
+        fields: Set[filter_literal] = Query(
+            default=filter_list,
+        ),
+        sort: sort_literal = Query(
+            default="id",
+        ),
+        sort_order: sort_order_literal = Query(
+            default="ascending",
+        ),
+        page: int = Query(
+            default=0,
+            ge=0,
+            description="pagination index",
+        ),
         limit: int = Query(
             default=10,
             ge=10,
@@ -140,7 +175,9 @@ class ControllerApiV1Teams:
             description="pagination limit, min value 10, max value 1000",
         ),
     ):
-        await self.authorize.require_admin(request=request)
+        await self.authorize.require_admin(
+            request=request,
+        )
         return await self.crud_teams.search(
             _id=team_id,
             ldap_group=ldap_group,
@@ -154,12 +191,17 @@ class ControllerApiV1Teams:
 
     async def update(
         self,
+        *,
         data: TeamPut,
         team_id: str,
         request: Request,
-        fields: Set[filter_literal] = Query(default=filter_list),
+        fields: Set[filter_literal] = Query(
+            default=filter_list,
+        ),
     ):
-        await self.authorize.require_admin(request=request)
+        await self.authorize.require_admin(
+            request=request,
+        )
         return await self.crud_teams.update(
             _id=team_id,
             payload=data,

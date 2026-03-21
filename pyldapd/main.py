@@ -6,6 +6,8 @@ import secrets
 import string
 import sys
 
+import pyldapd.pyasn1_patch  # noqa: F401
+
 from fastapi import FastAPI
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -23,21 +25,36 @@ from pyldapd.ldap.schema_service import LdapSchemaService
 from pyldapd.authorize import AuthorizePyldapd
 from pyldapd.controller import Controller
 from pyldapd.ldap.server import start_ldap_server
+from pyldapd.ldap.schema_generator import LdapSchemaGenerator
+from pyldapd.ldap.schemas import load_plugins
 from pyldapd.model.users import UserPost
-from pyldapd.errors import ResourceNotFound, DuplicateResource
+from pyldapd.model.credentials import CredentialPost
 
 settings = Config()
 
-def setup_logging(log_level):
+
+def setup_logging(
+    *,
+    log_level,
+):
     log = logging.getLogger("uvicorn")
     if not log.handlers and not logging.getLogger().handlers:
-        logging.basicConfig(level=log_level, format="%(levelname)s:     %(message)s")
+        logging.basicConfig(
+            level=log_level,
+            format="%(levelname)s:     %(message)s",
+        )
     log.setLevel(log_level)
+
+    logging.getLogger("pyldapd").setLevel(log_level)
+
     return log
 
-async def prepare_env():
+
+async def prepare_env(
+    *,
+    log,
+):
     env = dict()
-    log = setup_logging(settings.app.loglevel)
     env["log"] = log
 
     pool = AsyncIOMotorClient(settings.mongodb.url)
@@ -79,10 +96,16 @@ async def prepare_env():
     await crud_ldap_generic.index_create()
     env["crud_ldap_generic"] = crud_ldap_generic
 
+    ldap_schemas = load_plugins(
+        log=log,
+    )
+    env["ldap_schemas"] = ldap_schemas
+
     ldap_schema_service = LdapSchemaService(
         log=log,
         crud=crud_ldap_generic,
-        mongo_client=pool
+        mongo_client=pool,
+        schemas=ldap_schemas,
     )
     env["ldap_schema_service"] = ldap_schema_service
 
@@ -96,11 +119,17 @@ async def prepare_env():
 
     return env
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    env = await prepare_env()
+    log = setup_logging(
+        log_level=settings.app.loglevel,
+    )
+
+    env = await prepare_env(
+        log=log,
+    )
     app.state.env = env
-    log = env["log"]
 
     controller = Controller(
         log=log,
@@ -110,6 +139,7 @@ async def lifespan(app: FastAPI):
         crud_users_credentials=env["crud_users_credentials"],
         crud_ldap_generic=env["crud_ldap_generic"],
         ldap_schema_service=env["ldap_schema_service"],
+        ldap_schemas=env["ldap_schemas"],
         http=env["http"],
         config=settings,
     )
@@ -121,7 +151,7 @@ async def lifespan(app: FastAPI):
             start_ldap_server(
                 host=settings.ldap.host,
                 port=settings.ldap.port,
-                env=env
+                env=env,
             )
         )
 
@@ -129,12 +159,13 @@ async def lifespan(app: FastAPI):
 
     if ldap_task:
         ldap_task.cancel()
-    
+
     if "mongo_pool" in env:
         env["mongo_pool"].close()
-    
+
     if "http" in env:
         await env["http"].aclose()
+
 
 app = FastAPI(
     title="pyldapd",
@@ -142,92 +173,75 @@ app = FastAPI(
     default_response_class=JSONResponse,
 )
 app.add_middleware(
-    SessionMiddleware, secret_key=settings.app.secretkey, max_age=3600
+    middleware_class=SessionMiddleware,
+    secret_key=settings.app.secretkey,
+    max_age=3600,
 )
 
-def _generate_password(length: int = 20) -> str:
+
+def _generate_password(
+    *,
+    length: int = 20,
+) -> str:
     alphabet = string.ascii_letters + string.digits
     return "".join(secrets.choice(alphabet) for _ in range(length))
 
-async def cli_create_admin(
-    user_id: str,
-    email: str,
-    name: str,
-    password: str | None,
-) -> None:
-    log = setup_logging(settings.app.loglevel)
-    pool = AsyncIOMotorClient(settings.mongodb.url)
-    mongo_db = pool.get_database(settings.mongodb.database)
-    
-    crud_users = CrudUsers(
-        config=settings,
-        log=log,
-        coll=mongo_db["users"],
-    )
-
-    try:
-        await crud_users.get(_id=user_id, fields=["id"])
-        log.error(f"user {user_id} already exists")
-        sys.exit(1)
-    except ResourceNotFound:
-        pass
-
-    if not password:
-        password = _generate_password()
-        print(f"generated password for {user_id}: {password}")
-
-    try:
-        await crud_users.create(
-            _id=user_id,
-            payload=UserPost(
-                admin=True,
-                email=email,
-                name=name,
-                password=password,
-            ),
-            fields=["id"],
-        )
-    except DuplicateResource:
-        log.error(f"user {user_id} already exists")
-        sys.exit(1)
-
-    log.info(f"created admin user {user_id}")
-    pool.close()
-
-def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="pyldapd")
-    subparsers = parser.add_subparsers(dest="command")
-
-    create_admin = subparsers.add_parser("create-admin", help="create an admin user")
-    create_admin.add_argument("--user-id", default="admin")
-    create_admin.add_argument("--email", default="admin@example.com")
-    create_admin.add_argument("--name", default="admin")
-    create_admin.add_argument("--password")
-
-    return parser
 
 def main():
-    parser = _build_parser()
+    parser = argparse.ArgumentParser(
+        description="pyldapd",
+    )
+    parser.add_argument(
+        "--create-admin",
+        action="store_true",
+        help="Create an admin user",
+    )
     args = parser.parse_args()
-    
-    if args.command == "create-admin":
-        asyncio.run(
-            cli_create_admin(
-                user_id=args.user_id,
-                email=args.email,
-                name=args.name,
-                password=args.password,
+
+    if args.create_admin:
+
+        async def create_admin():
+            log = setup_logging(
+                log_level="INFO",
             )
-        )
+            env = await prepare_env(
+                log=log,
+            )
+            username = "admin"
+            password = _generate_password()
+            try:
+                await env["crud_users"].create(
+                    _id=username,
+                    payload=UserPost(
+                        password=password,
+                        admin=True,
+                    ),
+                    fields=[],
+                )
+                await env["crud_users_credentials"].create(
+                    owner=username,
+                    payload=CredentialPost(
+                        description="Initial admin credential",
+                    ),
+                )
+                print(f"Admin user created: username={username}, password={password}")
+            except Exception as e:
+                print(f"Failed to create admin user: {e}")
+            finally:
+                env["mongo_pool"].close()
+                await env["http"].aclose()
+
+        asyncio.run(create_admin())
         return
 
     uvicorn.run(
-        "pyldapd.main:app",
+        app="pyldapd.main:app",
         host=settings.app.host,
         port=settings.app.port,
         log_level=settings.app.loglevel.lower(),
-        reload=True
+        reload=True,
     )
+
 
 if __name__ == "__main__":
     main()

@@ -6,7 +6,12 @@ from pyldapd.model.common import filter_complex_search_pattern
 
 class FilterMixIn(object):
     @staticmethod
-    def _filter_boolean(query, field, selector):
+    def _filter_boolean(
+        *,
+        query,
+        field,
+        selector,
+    ):
         if selector is None:
             return
         if selector in [True, "true", "True", "1"]:
@@ -16,7 +21,13 @@ class FilterMixIn(object):
         query[field] = selector
 
     @staticmethod
-    def _filter_list(query, field, selector, nin=False):
+    def _filter_list(
+        *,
+        query,
+        field,
+        selector,
+        nin=False,
+    ):
         if selector is None:
             return
         if type(selector) is not list:
@@ -27,7 +38,13 @@ class FilterMixIn(object):
             query[field] = {"$in": selector}
 
     @staticmethod
-    def _filter_re(query, field, selector, list_filter=None):
+    def _filter_re(
+        *,
+        query,
+        field,
+        selector,
+        list_filter=None,
+    ):
         if selector and list_filter is not None:
             query[field] = {"$regex": selector, "$in": list_filter}
         elif selector:
@@ -36,7 +53,13 @@ class FilterMixIn(object):
             query[field] = {"$in": list_filter}
 
     @staticmethod
-    def _filter_literal(query, field, selector, list_filter=None):
+    def _filter_literal(
+        *,
+        query,
+        field,
+        selector,
+        list_filter=None,
+    ):
         if selector and list_filter:
             query[field] = {"$eq": selector, "$in": list_filter}
         elif selector:
@@ -46,11 +69,15 @@ class FilterMixIn(object):
 
     @staticmethod
     def _filter_complex_search(
+        *,
         query: dict,
         base_attribute: str,
         complex_search: filter_complex_search,
     ):
-        def str_to_bool(s: str):
+        def str_to_bool(
+            *,
+            s: str,
+        ):
             _true = ["1", "true", "True"]
             return s in _true
 
@@ -68,7 +95,7 @@ class FilterMixIn(object):
                 if _op in ["in", "nin"]:
                     _value = _value.split(",")
                     if _type == "bool":
-                        _value = [str_to_bool(item) for item in _value]
+                        _value = [str_to_bool(s=item) for item in _value]
                     elif _type == "float":
                         _value = [float(item) for item in _value]
                     elif _type == "int":
@@ -80,7 +107,7 @@ class FilterMixIn(object):
                         )
                 else:
                     if _type == "bool":
-                        _value = str_to_bool(_value)
+                        _value = str_to_bool(s=_value)
                     elif _type == "float":
                         _value = float(_value)
                     elif _type == "int":
@@ -94,15 +121,22 @@ class FilterMixIn(object):
 
 class Format:
     @staticmethod
-    def _format(item):
-        if item:
-            item.pop("_id", None)
-        return item
+    def _format(
+        *,
+        doc,
+    ):
+        if doc:
+            doc.pop("_id", None)
+        return doc
 
     @staticmethod
-    def _format_multi(item, count=None):
+    def _format_multi(
+        *,
+        docs,
+        count=None,
+    ):
         return {
-            "result": item,
+            "result": docs,
             "meta": {
                 "result_size": count,
             },
@@ -110,12 +144,19 @@ class Format:
 
 class PaginationSkipMixIn:
     @staticmethod
-    def _pagination_skip(page, limit):
+    def _pagination_skip(
+        *,
+        page,
+        limit,
+    ):
         return page * limit
 
 class ProjectionMixIn:
     @staticmethod
-    def _projection(fields: list | None):
+    def _projection(
+        *,
+        fields: list | None,
+    ):
         if not fields:
             return None
         fields.sort()
@@ -130,7 +171,11 @@ class ProjectionMixIn:
 
 class SortMixIn:
     @staticmethod
-    def _sort(sort, sort_order):
+    def _sort(
+        *,
+        sort,
+        sort_order,
+    ):
         if sort_order == "ascending":
             return [(sort, pymongo.ASCENDING)]
         else:

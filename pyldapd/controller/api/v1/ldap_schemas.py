@@ -1,16 +1,56 @@
 import logging
-from typing import Dict, Any, List, Optional
+from typing import List
+from typing import Dict
+from typing import Type
+from fastapi import APIRouter
+from fastapi import HTTPException
+from fastapi import Request
+from pydantic import BaseModel
 
-from fastapi import APIRouter, HTTPException
-from pyldapd.ldap.schemas import SCHEMA_REGISTRY
+from pyldapd.authorize import AuthorizePyldapd
+
+
+class LdapSchemaList(BaseModel):
+    schemas: List[str]
+
+
+class LdapSchemaDetail(BaseModel):
+    name: str
+    json_schema: dict
+
 
 class ControllerApiV1LdapSchemas:
-    def __init__(self, log: logging.Logger):
+    def __init__(
+        self,
+        *,
+        log: logging.Logger,
+        authorize: AuthorizePyldapd,
+        schemas: Dict[str, Type[BaseModel]],
+    ):
+        self._authorize = authorize
         self._log = log
-        self._router = APIRouter(prefix="/ldap/schemas", tags=["ldap_schemas"])
+        self._router = APIRouter(
+            prefix="/ldap/schemas",
+            tags=["ldap_schemas"],
+        )
+        self._schemas = schemas
 
-        self.router.add_api_route("", self.list_schemas, methods=["GET"])
-        self.router.add_api_route("/{schema_name}", self.get_schema, methods=["GET"])
+        self.router.add_api_route(
+            path="",
+            endpoint=self.list_schemas,
+            response_model=LdapSchemaList,
+            methods=["GET"],
+        )
+        self.router.add_api_route(
+            path="/{name}",
+            endpoint=self.get_schema,
+            response_model=LdapSchemaDetail,
+            methods=["GET"],
+        )
+
+    @property
+    def authorize(self):
+        return self._authorize
 
     @property
     def log(self):
@@ -20,18 +60,38 @@ class ControllerApiV1LdapSchemas:
     def router(self):
         return self._router
 
-    async def list_schemas(self) -> Dict[str, List[str]]:
-        """Returns a list of all available LDAP object class schemas."""
-        return {"schemas": list(SCHEMA_REGISTRY.keys())}
+    @property
+    def schemas(self):
+        return self._schemas
 
-    async def get_schema(self, schema_name: str) -> Dict[str, Any]:
-        """Returns the JSON schema for a specific LDAP object class."""
-        name_lower = schema_name.lower()
-        if name_lower not in SCHEMA_REGISTRY:
-            raise HTTPException(status_code=404, detail=f"Schema {schema_name} not found")
-        
-        model = SCHEMA_REGISTRY[name_lower]
+    async def list_schemas(
+        self,
+        *,
+        request: Request,
+    ):
+        await self.authorize.require_admin(
+            request=request,
+        )
+        return {"schemas": list(self.schemas.keys())}
+
+    async def get_schema(
+        self,
+        *,
+        name: str,
+        request: Request,
+    ):
+        await self.authorize.require_admin(
+            request=request,
+        )
+        name_lower = name.lower()
+        if name_lower not in self.schemas:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Schema '{name}' not found",
+            )
+
+        model = self.schemas[name_lower]
         return {
             "name": name_lower,
-            "json_schema": model.model_json_schema()
+            "json_schema": model.model_json_schema(),
         }

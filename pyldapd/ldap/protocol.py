@@ -1,8 +1,13 @@
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
+from typing import Dict
+from typing import List
+from typing import Optional
+from typing import Tuple
 
 import pyasn1.error
-from pyasn1.codec.ber import decoder, encoder
+from pyasn1.codec.ber import decoder
+from pyasn1.codec.ber import encoder
 from ldap3.protocol import rfc4511
 from pyasn1.type import univ
 
@@ -13,6 +18,7 @@ from pyldapd.model.ldap import LdapEntry
 class LdapProtocolHandler:
     def __init__(
         self, 
+        *,
         log: logging.Logger, 
         schema_service: LdapSchemaService,
         object_classes: Optional[List[str]] = None,
@@ -21,14 +27,19 @@ class LdapProtocolHandler:
     ):
         self._log = log
         self._schema_service = schema_service
-        self._filter_translator = LdapFilterTranslator(log=log)
+        self._filter_translator = LdapFilterTranslator(
+            log=log,
+        )
         self._buffer = b''
         self._object_classes = object_classes or []
         self._attribute_types = attribute_types or []
         self._naming_contexts = naming_contexts or ["dc=example,dc=com"]
 
-    async def handle(self, data: bytes) -> List[bytes]:
-        """Decodes an LDAP message, processes it, and returns a list of encoded responses."""
+    async def handle(
+        self,
+        *,
+        data: bytes,
+    ) -> List[bytes]:
         responses = []
         self._buffer += data
         try:
@@ -58,14 +69,19 @@ class LdapProtocolHandler:
                 
                 msg = None
                 try:
-                    # Attempt standard decode
-                    msg, _ = decoder.decode(current_msg_data, asn1Spec=rfc4511.LDAPMessage())
+                    msg, _ = decoder.decode(
+                        current_msg_data,
+                        asn1Spec=rfc4511.LDAPMessage(),
+                    )
                 except pyasn1.error.PyAsn1Error as e:
-                    self._log.debug(f"Standard decode failed: {e}. Recovering via specialized specs.")
+                    self._log.debug(
+                        f"Standard decode failed: {e}. Recovering via specialized specs.",
+                    )
                     try:
-                        # Recovery: Manually decode MessageID then ProtocolOp Choice manually
-                        # Choice-bug in pyasn1 0.6.x often fails on Filter Choice
-                        mid, mid_rest = decoder.decode(current_msg_data[header_length:], asn1Spec=rfc4511.MessageID())
+                        mid, mid_rest = decoder.decode(
+                            current_msg_data[header_length:],
+                            asn1Spec=rfc4511.MessageID(),
+                        )
                         tag_byte = mid_rest[0]
                         tag_id = tag_byte & 0x1f
                         
@@ -74,8 +90,6 @@ class LdapProtocolHandler:
                         
                         if tag_id == 3: # SearchRequest
                             sr = rfc4511.SearchRequest()
-                            # We must manually decode SearchRequest components because of the pyasn1 bug
-                            # Luckily SearchRequest is a Sequence, but its Filter component is the Choice that fails.
                             raw_op, _ = decoder.decode(mid_rest)
                             sr['baseObject'] = sr['baseObject'].clone(str(raw_op[0]))
                             sr['scope'] = sr['scope'].clone(int(raw_op[1]))
@@ -83,17 +97,26 @@ class LdapProtocolHandler:
                             sr['sizeLimit'] = sr['sizeLimit'].clone(int(raw_op[3]))
                             sr['timeLimit'] = sr['timeLimit'].clone(int(raw_op[4]))
                             sr['typesOnly'] = sr['typesOnly'].clone(bool(raw_op[5]))
-                            sr['filter'] = self._manual_decode_filter(encoder.encode(raw_op[6]))
+                            sr['filter'] = self._manual_decode_filter(
+                                data=encoder.encode(raw_op[6]),
+                            )
                             sr['attributes'] = sr['attributes'].clone(raw_op[7])
                             msg['protocolOp']['searchRequest'] = sr
                         elif tag_id == 0: # BindRequest
-                            br, _ = decoder.decode(mid_rest, asn1Spec=rfc4511.BindRequest())
+                            br, _ = decoder.decode(
+                                mid_rest,
+                                asn1Spec=rfc4511.BindRequest(),
+                            )
                             msg['protocolOp']['bindRequest'] = br
                         else:
-                            self._log.error(f"Manual recovery for tag {tag_id} not implemented")
+                            self._log.error(
+                                f"Manual recovery for tag {tag_id} not implemented",
+                            )
                             continue
                     except Exception as recovery_e:
-                        self._log.error(f"Manual recovery failed: {recovery_e}")
+                        self._log.error(
+                            f"Manual recovery failed: {recovery_e}",
+                        )
                         continue
 
                 if not msg:
@@ -104,43 +127,80 @@ class LdapProtocolHandler:
                 op_name = protocol_op.getName()
 
                 if op_name == 'bindRequest':
-                    responses.append(await self._handle_bind(msg_id, protocol_op['bindRequest']))
+                    responses.append(
+                        await self._handle_bind(
+                            msg_id=msg_id,
+                            request=protocol_op['bindRequest'],
+                        )
+                    )
                 elif op_name == 'unbindRequest':
-                    self._log.info(f"UnbindRequest received for ID {msg_id}")
+                    self._log.info(
+                        f"UnbindRequest received for ID {msg_id}",
+                    )
                     break
                 elif op_name == 'searchRequest':
-                    responses.extend(await self._handle_search(msg_id, protocol_op['searchRequest']))
+                    responses.extend(
+                        await self._handle_search(
+                            msg_id=msg_id,
+                            request=protocol_op['searchRequest'],
+                        )
+                    )
                 elif op_name == 'addRequest':
-                    responses.append(await self._handle_add(msg_id, protocol_op['addRequest']))
+                    responses.append(
+                        await self._handle_add(
+                            msg_id=msg_id,
+                            request=protocol_op['addRequest'],
+                        )
+                    )
                 elif op_name == 'delRequest':
-                    responses.append(await self._handle_delete(msg_id, protocol_op['delRequest']))
+                    responses.append(
+                        await self._handle_delete(
+                            msg_id=msg_id,
+                            request=protocol_op['delRequest'],
+                        )
+                    )
                 elif op_name == 'modifyRequest':
-                    responses.append(await self._handle_modify(msg_id, protocol_op['modifyRequest']))
+                    responses.append(
+                        await self._handle_modify(
+                            msg_id=msg_id,
+                            request=protocol_op['modifyRequest'],
+                        )
+                    )
                 else:
-                    self._log.warning(f"Unsupported LDAP operation: {op_name}")
+                    self._log.warning(
+                        f"Unsupported LDAP operation: {op_name}",
+                    )
 
         except Exception as e:
-            self._log.error(f"Error handling LDAP data: {e}", exc_info=True)
+            self._log.error(
+                f"Error handling LDAP data: {e}",
+                exc_info=True,
+            )
 
         return responses
 
-    def _manual_decode_filter(self, data: bytes) -> rfc4511.Filter:
-        """Manually decodes a Filter CHOICE to bypass pyasn1 bugs."""
+    def _manual_decode_filter(
+        self,
+        *,
+        data: bytes,
+    ) -> rfc4511.Filter:
         tag_byte = data[0]
         tag_id = tag_byte & 0x1f
         f_obj = rfc4511.Filter()
         
         if tag_byte == 0xa0: # And
             container = rfc4511.And().clone()
-            # It's a SetOf Filter. We need to split the items.
-            # This is complex, but for now we assume simple nested filters
-            curr = 2 # Skip tag and length
+            curr = 2
             while curr < len(data):
                 c_tag = data[curr]
                 c_len = data[curr+1]
                 c_total_len = 2 + c_len
                 comp_bytes = data[curr:curr+c_total_len]
-                container.append(self._manual_decode_filter(comp_bytes))
+                container.append(
+                    self._manual_decode_filter(
+                        data=comp_bytes,
+                    )
+                )
                 curr += c_total_len
             f_obj['and'] = container
         elif tag_byte == 0xa1: # Or
@@ -151,46 +211,84 @@ class LdapProtocolHandler:
                 c_len = data[curr+1]
                 c_total_len = 2 + c_len
                 comp_bytes = data[curr:curr+c_total_len]
-                container.append(self._manual_decode_filter(comp_bytes))
+                container.append(
+                    self._manual_decode_filter(
+                        data=comp_bytes,
+                    )
+                )
                 curr += c_total_len
             f_obj['or'] = container
         elif tag_byte == 0xa2: # Not
-            f_obj['notFilter'] = self._manual_decode_filter(data[2:])
+            f_obj['notFilter'] = self._manual_decode_filter(
+                data=data[2:],
+            )
         else:
-            # Simple filters
             try:
                 if tag_id == 3: # EqualityMatch
-                    v, _ = decoder.decode(data, asn1Spec=rfc4511.EqualityMatch())
+                    v, _ = decoder.decode(
+                        data,
+                        asn1Spec=rfc4511.EqualityMatch(),
+                    )
                     f_obj['equalityMatch'] = v
                 elif tag_id == 4: # SubstringFilter
-                    v, _ = decoder.decode(data, asn1Spec=rfc4511.SubstringFilter())
+                    v, _ = decoder.decode(
+                        data,
+                        asn1Spec=rfc4511.SubstringFilter(),
+                    )
                     f_obj['substringFilter'] = v
                 elif tag_id == 5: # GreaterOrEqual
-                    v, _ = decoder.decode(data, asn1Spec=rfc4511.GreaterOrEqual())
+                    v, _ = decoder.decode(
+                        data,
+                        asn1Spec=rfc4511.GreaterOrEqual(),
+                    )
                     f_obj['greaterOrEqual'] = v
                 elif tag_id == 6: # LessOrEqual
-                    v, _ = decoder.decode(data, asn1Spec=rfc4511.LessOrEqual())
+                    v, _ = decoder.decode(
+                        data,
+                        asn1Spec=rfc4511.LessOrEqual(),
+                    )
                     f_obj['lessOrEqual'] = v
                 elif tag_id == 7: # Present
-                    v, _ = decoder.decode(data, asn1Spec=rfc4511.AttributeDescription())
+                    v, _ = decoder.decode(
+                        data,
+                        asn1Spec=rfc4511.AttributeDescription(),
+                    )
                     f_obj['present'] = v
                 elif tag_id == 8: # ApproxMatch
-                    v, _ = decoder.decode(data, asn1Spec=rfc4511.ApproxMatch())
+                    v, _ = decoder.decode(
+                        data,
+                        asn1Spec=rfc4511.ApproxMatch(),
+                    )
                     f_obj['approxMatch'] = v
                 elif tag_id == 9: # ExtensibleMatch
-                    v, _ = decoder.decode(data, asn1Spec=rfc4511.ExtensibleMatch())
+                    v, _ = decoder.decode(
+                        data,
+                        asn1Spec=rfc4511.ExtensibleMatch(),
+                    )
                     f_obj['extensibleMatch'] = v
                 else:
-                    v, _ = decoder.decode(data)
+                    v, _ = decoder.decode(
+                        data,
+                    )
                     f_obj = v
             except Exception as e:
-                self._log.error(f"Manual simple filter decode failed for tag {tag_id}: {e}")
-                v, _ = decoder.decode(data)
-                self._log.warning(f"Using raw decoded simple filter for tag {tag_id}")
+                self._log.error(
+                    f"Manual simple filter decode failed for tag {tag_id}: {e}",
+                )
+                v, _ = decoder.decode(
+                    data,
+                )
+                self._log.warning(
+                    f"Using raw decoded simple filter for tag {tag_id}",
+                )
         return f_obj
 
-    async def _handle_bind(self, msg_id: int, request: rfc4511.BindRequest) -> bytes:
-        """Handles a BindRequest and returns an encoded BindResponse."""
+    async def _handle_bind(
+        self,
+        *,
+        msg_id: int,
+        request: rfc4511.BindRequest,
+    ) -> bytes:
         response = rfc4511.LDAPMessage()
         response['messageID'] = msg_id
         bind_res = rfc4511.BindResponse()
@@ -198,10 +296,16 @@ class LdapProtocolHandler:
         bind_res['matchedDN'] = rfc4511.LDAPDN('')
         bind_res['diagnosticMessage'] = rfc4511.LDAPString('')
         response['protocolOp']['bindResponse'] = bind_res
-        return encoder.encode(response)
+        return encoder.encode(
+            response,
+        )
 
-    async def _handle_add(self, msg_id: int, request: rfc4511.AddRequest) -> bytes:
-        """Handles an AddRequest and returns an encoded AddResponse."""
+    async def _handle_add(
+        self,
+        *,
+        msg_id: int,
+        request: rfc4511.AddRequest,
+    ) -> bytes:
         dn = str(request['entry'])
         attrs, object_classes, structural_class = {}, [], 'top'
         for attr in request['attributes']:
@@ -213,13 +317,24 @@ class LdapProtocolHandler:
                 elif 'organizationalUnit' in vals: structural_class = 'organizationalUnit'
                 elif 'domain' in vals: structural_class = 'domain'
             else: attrs[attr_type] = vals
-        self._log.info(f"AddRequest: dn='{dn}', objectClasses={object_classes}")
+        self._log.info(
+            f"AddRequest: dn='{dn}', objectClasses={object_classes}",
+        )
         try:
-            entry = LdapEntry(dn=dn, structuralObjectClass=structural_class, objectClasses=object_classes, attributes=attrs)
-            await self._schema_service.create_entry(entry)
+            entry = LdapEntry(
+                dn=dn,
+                structuralObjectClass=structural_class,
+                objectClasses=object_classes,
+                attributes=attrs,
+            )
+            await self._schema_service.create_entry(
+                entry=entry,
+            )
             result_code, diag_msg = 'success', ''
         except Exception as e:
-            self._log.error(f"Failed to add entry {dn}: {e}")
+            self._log.error(
+                f"Failed to add entry {dn}: {e}",
+            )
             result_code, diag_msg = 'operationsError', str(e)
         response = rfc4511.LDAPMessage()
         response['messageID'] = msg_id
@@ -228,17 +343,29 @@ class LdapProtocolHandler:
         add_res['matchedDN'] = rfc4511.LDAPDN('')
         add_res['diagnosticMessage'] = rfc4511.LDAPString(diag_msg)
         response['protocolOp']['addResponse'] = add_res
-        return encoder.encode(response)
+        return encoder.encode(
+            response,
+        )
 
-    async def _handle_delete(self, msg_id: int, request: rfc4511.DelRequest) -> bytes:
-        """Handles a DelRequest and returns an encoded DelResponse."""
+    async def _handle_delete(
+        self,
+        *,
+        msg_id: int,
+        request: rfc4511.DelRequest,
+    ) -> bytes:
         dn = str(request)
-        self._log.info(f"DelRequest: dn='{dn}'")
+        self._log.info(
+            f"DelRequest: dn='{dn}'",
+        )
         try:
-            await self._schema_service.delete_entry(dn)
+            await self._schema_service.delete_entry(
+                dn=dn,
+            )
             result_code, diag_msg = 'success', ''
         except Exception as e:
-            self._log.error(f"Failed to delete entry {dn}: {e}")
+            self._log.error(
+                f"Failed to delete entry {dn}: {e}",
+            )
             result_code, diag_msg = 'noSuchObject', str(e)
         response = rfc4511.LDAPMessage()
         response['messageID'] = msg_id
@@ -247,14 +374,24 @@ class LdapProtocolHandler:
         del_res['matchedDN'] = rfc4511.LDAPDN('')
         del_res['diagnosticMessage'] = rfc4511.LDAPString(diag_msg)
         response['protocolOp']['delResponse'] = del_res
-        return encoder.encode(response)
+        return encoder.encode(
+            response,
+        )
 
-    async def _handle_modify(self, msg_id: int, request: rfc4511.ModifyRequest) -> bytes:
-        """Handles a ModifyRequest and returns an encoded ModifyResponse."""
+    async def _handle_modify(
+        self,
+        *,
+        msg_id: int,
+        request: rfc4511.ModifyRequest,
+    ) -> bytes:
         dn = str(request['object'])
-        self._log.info(f"ModifyRequest: dn='{dn}'")
+        self._log.info(
+            f"ModifyRequest: dn='{dn}'",
+        )
         try:
-            current = await self._schema_service.get_entry(dn)
+            current = await self._schema_service.get_entry(
+                dn=dn,
+            )
             attrs = current.attributes.copy()
             for change in request['changes']:
                 op, mod = change['operation'], change['modification']
@@ -271,11 +408,21 @@ class LdapProtocolHandler:
                             elif attrs[attr_type] in mod_vals: del attrs[attr_type]
                 elif op == 2: # replace
                     attrs[attr_type] = mod_vals
-            new_entry = LdapEntry(dn=dn, structuralObjectClass=current.structuralObjectClass, objectClasses=current.objectClasses, attributes=attrs)
-            await self._schema_service.update_entry(dn, new_entry)
+            new_entry = LdapEntry(
+                dn=dn,
+                structuralObjectClass=current.structuralObjectClass,
+                objectClasses=current.objectClasses,
+                attributes=attrs,
+            )
+            await self._schema_service.update_entry(
+                dn=dn,
+                entry=new_entry,
+            )
             result_code, diag_msg = 'success', ''
         except Exception as e:
-            self._log.error(f"Failed to modify entry {dn}: {e}")
+            self._log.error(
+                f"Failed to modify entry {dn}: {e}",
+            )
             result_code, diag_msg = 'operationsError', str(e)
         response = rfc4511.LDAPMessage()
         response['messageID'] = msg_id
@@ -284,16 +431,23 @@ class LdapProtocolHandler:
         mod_res['matchedDN'] = rfc4511.LDAPDN('')
         mod_res['diagnosticMessage'] = rfc4511.LDAPString(diag_msg)
         response['protocolOp']['modifyResponse'] = mod_res
-        return encoder.encode(response)
+        return encoder.encode(
+            response,
+        )
 
-    async def _handle_search(self, msg_id: int, request: rfc4511.SearchRequest) -> List[bytes]:
-        """Handles a SearchRequest and returns a list of encoded SearchResultEntry and SearchResultDone."""
+    async def _handle_search(
+        self,
+        *,
+        msg_id: int,
+        request: rfc4511.SearchRequest,
+    ) -> List[bytes]:
         base_dn, scope, size_limit, filter_obj = str(request['baseObject']), int(request['scope']), int(request['sizeLimit']), request['filter']
-        self._log.info(f"SearchRequest: base='{base_dn}', scope={scope}, filter={filter_obj.getName() if hasattr(filter_obj, 'getName') else 'unknown'}")
+        self._log.info(
+            f"SearchRequest: base='{base_dn}', scope={scope}, filter={filter_obj.getName() if hasattr(filter_obj, 'getName') else 'unknown'}",
+        )
         
         responses = []
         if base_dn == "":
-            # Root DSE search
             root_dse = LdapEntry(
                 dn="",
                 structuralObjectClass="top",
@@ -307,9 +461,13 @@ class LdapProtocolHandler:
                     "subschemaSubentry": ["cn=subschema"]
                 }
             )
-            responses.append(self._encode_search_entry(msg_id, root_dse))
+            responses.append(
+                self._encode_search_entry(
+                    msg_id=msg_id,
+                    entry=root_dse,
+                )
+            )
         elif base_dn.lower() == "cn=subschema":
-            # Subschema search
             subschema = LdapEntry(
                 dn="cn=subschema",
                 structuralObjectClass="subschema",
@@ -319,14 +477,30 @@ class LdapProtocolHandler:
                     "attributeTypes": self._attribute_types
                 }
             )
-            responses.append(self._encode_search_entry(msg_id, subschema))
+            responses.append(
+                self._encode_search_entry(
+                    msg_id=msg_id,
+                    entry=subschema,
+                )
+            )
         else:
             dn_pattern = None
             if scope == 0: dn_pattern = f"^{base_dn}$"
             elif scope == 1: dn_pattern = f"^[^=]+=[^,]+,{base_dn}$"
             else: dn_pattern = f".*{base_dn}$" if base_dn else ".*"
-            search_results = await self._schema_service.search_entries(dn_pattern=dn_pattern, ldap_filter=filter_obj, limit=size_limit if size_limit > 0 else 100)
-            responses.extend([self._encode_search_entry(msg_id, entry) for entry in search_results.result])
+            search_results = await self._schema_service.search_entries(
+                dn_pattern=dn_pattern,
+                ldap_filter=filter_obj,
+                limit=size_limit if size_limit > 0 else 100,
+            )
+            responses.extend(
+                [
+                    self._encode_search_entry(
+                        msg_id=msg_id,
+                        entry=entry,
+                    ) for entry in search_results.result
+                ]
+            )
         
         done_msg = rfc4511.LDAPMessage()
         done_msg['messageID'] = msg_id
@@ -335,11 +509,19 @@ class LdapProtocolHandler:
         done_res['matchedDN'] = rfc4511.LDAPDN('')
         done_res['diagnosticMessage'] = rfc4511.LDAPString('')
         done_msg['protocolOp']['searchResDone'] = done_res
-        responses.append(encoder.encode(done_msg))
+        responses.append(
+            encoder.encode(
+                done_msg,
+            )
+        )
         return responses
 
-    def _encode_search_entry(self, msg_id: int, entry: LdapEntry) -> bytes:
-        """Encodes an LdapEntry into a SearchResultEntry message."""
+    def _encode_search_entry(
+        self,
+        *,
+        msg_id: int,
+        entry: LdapEntry,
+    ) -> bytes:
         msg = rfc4511.LDAPMessage()
         msg['messageID'] = msg_id
         res_entry = rfc4511.SearchResultEntry()
@@ -362,4 +544,6 @@ class LdapProtocolHandler:
             partial_attrs.append(attr)
         res_entry['attributes'] = partial_attrs
         msg['protocolOp']['searchResEntry'] = res_entry
-        return encoder.encode(msg)
+        return encoder.encode(
+            msg,
+        )
